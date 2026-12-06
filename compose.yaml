@@ -1,0 +1,20 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: social-assistance-mysql
+    environment:
+      MYSQL_DATABASE: social_assistance_fund
+      MYSQL_USER: social_app
+      MYSQL_PASSWORD: local_app_password
+      MYSQL_ROOT_PASSWORD: local_root_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - social_assistance_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-plocal_root_password"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  social_assistance_mysql_data:

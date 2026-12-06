@@ -1,0 +1,24 @@
+# Java / Spring Boot
+**/target/
+*.class
+
+# Vue / Node
+**/node_modules/
+**/dist/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Logs
+*.log
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db

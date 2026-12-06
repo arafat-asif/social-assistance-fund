@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Social Assistance Fund</title>
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+</head>
+<body>
+<div id="app" v-cloak>
+  <div class="startup-screen" v-if="initializing">
+    <div class="startup-card"><div class="brand-mark">SA</div><p>Restoring your workspace…</p><span class="startup-spinner"></span></div>
+  </div>
+  <div class="login-screen" v-else-if="!authenticated">
+    <div class="login-art"><div class="brand-mark">SA</div><p class="eyebrow">SOCIAL PROTECTION MANAGEMENT</p><h1>Social Assistance Fund</h1><p class="muted-light">A single place to register, review and manage social assistance applications.</p><div class="login-foot">Secure application workflow · Role-based access</div></div>
+    <form class="login-card" @submit.prevent="login">
+      <div class="brand-mark small">SA</div><p class="eyebrow">WELCOME BACK</p><h2>Sign in to your workspace</h2><p class="muted">Use your assessment demo account to continue.</p>
+      <label>Username<input v-model.trim="loginForm.username" autocomplete="username" required placeholder="entry.officer"></label>
+      <label>Password<input v-model="loginForm.password" type="password" autocomplete="current-password" required placeholder="Enter password"></label>
+      <p class="error" v-if="loginError">[[ loginError ]]</p><button class="btn primary full" :disabled="busy">[[ busy ? 'Signing in…' : 'Sign in' ]]</button>
+      <p class="hint">Demo roles: Data Entry Officer and Approver</p>
+    </form>
+  </div>
+
+  <div v-else class="shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">SA</div><div><strong>Social Assistance</strong><small>Fund Management</small></div></div>
+      <div class="nav-label">WORKSPACE</div><button class="nav-item active"><span>▦</span> Applications</button>
+      <div class="sidebar-bottom"><div class="user-avatar">[[ username.slice(0,1).toUpperCase() ]]</div><div class="user-meta"><strong>[[ username ]]</strong><small>[[ isApprover ? 'Approver' : 'Data Entry Officer' ]]</small></div><button class="logout" @click="logout" title="Sign out">↪</button></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><span class="crumb">Workspace</span><span class="slash">/</span><strong>Applications</strong></div><div class="top-actions"><span class="role-pill">[[ isApprover ? 'APPROVER' : 'DATA ENTRY' ]]</span><span class="today">[[ todayLabel ]]</span></div></header>
+      <section class="page-content">
+        <div class="page-heading"><div><p class="eyebrow">SOCIAL PROTECTION</p><h1>Applications</h1><p class="muted">Register applicants and manage the assistance approval workflow.</p></div><button v-if="!isApprover" class="btn primary" @click="openCreate">＋ New application</button></div>
+        <div class="stats-grid"><div class="stat-card"><span class="stat-icon indigo">▤</span><div><small>Total records</small><strong>[[ page.totalElements || 0 ]]</strong></div></div><div class="stat-card"><span class="stat-icon amber">◷</span><div><small>Submitted</small><strong>[[ statusCounts.SUBMITTED || '—' ]]</strong></div></div><div class="stat-card"><span class="stat-icon blue">◉</span><div><small>Under review</small><strong>[[ statusCounts.UNDER_REVIEW || '—' ]]</strong></div></div><div class="stat-card"><span class="stat-icon green">✓</span><div><small>Approved</small><strong>[[ statusCounts.APPROVED || '—' ]]</strong></div></div></div>
+        <section class="panel">
+          <div class="panel-head"><div><h2>Application register</h2><p class="muted">Search and review submitted applications.</p></div><button class="btn ghost" @click="loadApplications">↻ Refresh</button></div>
+          <div class="filters"><div class="searchbox"><span>⌕</span><input v-model="filters.name" @keyup.enter="search" placeholder="Search applicant name…"></div><select v-model="filters.status"><option value="">All statuses</option><option v-for="s in statuses" :value="s.value">[[ s.label ]]</option></select><select v-model="filters.programmeId"><option value="">All programmes</option><option v-for="p in lookups.programmes" :value="p.id">[[ p.name ]]</option></select><button class="btn secondary" @click="search">Search</button><button class="btn text" @click="resetFilters">Clear</button></div>
+          <div v-if="busy" class="loading">Loading applications…</div>
+          <div v-else-if="applications.length===0" class="empty"><div class="empty-icon">▤</div><strong>No applications found</strong><p>Try changing the filters or create a new application.</p><button v-if="!isApprover" class="btn primary" @click="openCreate">Create first application</button></div>
+          <div v-else class="table-wrap"><table><thead><tr><th>APPLICATION</th><th>APPLICANT</th><th>PROGRAMME</th><th>APPLICATION DATE</th><th>STATUS</th><th></th></tr></thead><tbody><tr v-for="a in applications" :key="a.id"><td><strong class="app-id">#[[ a.id ]]</strong><small class="subline">Created [[ formatDateTime(a.createdAt) ]]</small></td><td><strong>[[ fullName(a) ]]</strong><small class="subline">ID: [[ a.idNumber || '—' ]]</small></td><td><span v-if="a.programmes?.length">[[ a.programmes.map(p=>p.name).join(', ') ]]</span><span v-else class="muted">—</span></td><td>[[ formatDate(a.applicationDate) ]]</td><td><span class="status" :class="statusClass(a.status)">[[ statusLabel(a.status) ]]</span></td><td><button class="btn small ghost" @click="openDetail(a.id)">View details →</button></td></tr></tbody></table></div>
+          <div v-if="page.totalPages>1" class="pagination"><span>Showing [[ page.number*page.size+1 ]]–[[ Math.min((page.number+1)*page.size,page.totalElements) ]] of [[ page.totalElements ]]</span><div><button class="btn ghost small" :disabled="page.first" @click="changePage(page.number-1)">Previous</button><span class="page-number">[[ page.number+1 ]] / [[ page.totalPages ]]</span><button class="btn ghost small" :disabled="page.last" @click="changePage(page.number+1)">Next</button></div></div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" v-if="modal" @click.self="closeModal">
+    <section class="modal" :class="{wide: modal==='form' || modal==='detail'}">
+      <div class="modal-head"><div><p class="eyebrow">[[ modal==='form' ? (form.id ? 'UPDATE RECORD' : 'NEW RECORD') : modal==='detail' ? 'APPLICATION RECORD' : 'WORKFLOW ACTION' ]]</p><h2>[[ modal==='form' ? (form.id ? 'Edit application' : 'Create application') : modal==='detail' ? 'Application details' : modalTitle ]]</h2></div><button class="close" @click="closeModal">×</button></div>
+      <form v-if="modal==='form'" @submit.prevent="saveApplication" class="modal-body">
+        <div class="section-title">Applicant information</div><div class="form-grid three"><label>First name<input v-model.trim="form.firstName" maxlength="80"></label><label>Middle name<input v-model.trim="form.middleName" maxlength="80"></label><label>Last name<input v-model.trim="form.lastName" maxlength="80"></label><label>National ID / reference number<input v-model.trim="form.idNumber" maxlength="20"></label><label>Date of birth<input type="date" v-model="form.dateOfBirth"></label><label>Sex<select v-model="form.sexCode"><option value="">Select sex</option><option v-for="x in lookups.sexes" :value="x.code">[[ x.label ]]</option></select></label><label>Marital status<select v-model="form.maritalStatusCode"><option value="">Select status</option><option v-for="x in lookups.maritalStatuses" :value="x.code">[[ x.label ]]</option></select></label><label>Application date<input type="date" v-model="form.applicationDate"></label><label>Applicant signed date<input type="date" v-model="form.applicantSignedDate"></label></div>
+        <div class="section-title">Contact information</div><div class="form-grid two"><label>Postal address<input v-model.trim="form.postalAddress" maxlength="255"></label><label>Physical address<input v-model.trim="form.physicalAddress" maxlength="255"></label></div><div class="phone-list"><label v-for="(phone,i) in form.telephoneContacts" :key="i">Telephone [[ i+1 ]]<div class="phone-row"><input v-model.trim="form.telephoneContacts[i]" maxlength="30" placeholder="Phone number"><button type="button" class="btn icon-btn" @click="removePhone(i)" v-if="form.telephoneContacts.length>1">×</button></div></label><button type="button" class="btn text add-phone" @click="form.telephoneContacts.push('')">＋ Add another phone</button></div>
+        <div class="section-title">Location</div><div class="form-grid three"><label>County<select v-model="geo.countyId" @change="loadSubCounties"><option value="">Select county</option><option v-for="x in lookups.counties" :value="String(x.id)">[[ x.name ]]</option></select></label><label>Sub-county<select v-model="geo.subCountyId" @change="loadLocations" :disabled="!geo.countyId"><option value="">Select sub-county</option><option v-for="x in lookups.subCounties" :value="String(x.id)">[[ x.name ]]</option></select></label><label>Location<select v-model="geo.locationId" @change="loadSubLocations" :disabled="!geo.subCountyId"><option value="">Select location</option><option v-for="x in lookups.locations" :value="String(x.id)">[[ x.name ]]</option></select></label><label>Sub-location<select v-model="geo.subLocationId" @change="loadVillages" :disabled="!geo.locationId"><option value="">Select sub-location</option><option v-for="x in lookups.subLocations" :value="String(x.id)">[[ x.name ]]</option></select></label><label>Village<select v-model="form.villageId" :disabled="!geo.subLocationId"><option value="">Select village</option><option v-for="x in lookups.villages" :value="x.id">[[ x.name ]]</option></select></label></div>
+        <div class="section-title">Assistance programmes</div><div class="check-grid"><label v-for="p in lookups.programmes" class="check-option"><input type="checkbox" :value="p.id" v-model="form.programmeIds"><span>[[ p.name ]]</span></label></div>
+        <p class="form-note">You can save an incomplete draft. All mandatory details must be completed before submission.</p><p class="error" v-if="formError">[[ formError ]]</p><div class="modal-actions"><button type="button" class="btn ghost" @click="closeModal">Cancel</button><button class="btn primary" :disabled="busy">[[ busy ? 'Saving…' : 'Save draft' ]]</button></div>
+      </form>
+      <div v-if="modal==='detail' && selected" class="modal-body">
+        <div class="detail-banner"><div><span class="status" :class="statusClass(selected.status)">[[ statusLabel(selected.status) ]]</span><h3>[[ fullName(selected) ]]</h3><p class="muted">Application #[[ selected.id ]] · Version [[ selected.version ]]</p></div><button v-if="canEdit(selected)" class="btn secondary" @click="openEdit">Edit application</button></div>
+        <div class="detail-grid"><div><small>National ID / reference</small><strong>[[ selected.idNumber || '—' ]]</strong></div><div><small>Date of birth</small><strong>[[ formatDate(selected.dateOfBirth) ]]</strong></div><div><small>Sex</small><strong>[[ labelFor(lookups.sexes,selected.sexCode) ]]</strong></div><div><small>Marital status</small><strong>[[ labelFor(lookups.maritalStatuses,selected.maritalStatusCode) ]]</strong></div><div><small>Application date</small><strong>[[ formatDate(selected.applicationDate) ]]</strong></div><div><small>Applicant signed date</small><strong>[[ formatDate(selected.applicantSignedDate) ]]</strong></div><div><small>Telephone</small><strong>[[ (selected.telephoneContacts||[]).join(', ') || '—' ]]</strong></div><div><small>Programmes</small><strong>[[ selected.programmes?.map(p=>p.name).join(', ') || '—' ]]</strong></div><div class="span2"><small>Postal address</small><strong>[[ selected.postalAddress || '—' ]]</strong></div><div class="span2"><small>Physical address</small><strong>[[ selected.physicalAddress || '—' ]]</strong></div><div class="span2"><small>Village</small><strong>[[ selected.villageName || '—' ]]</strong></div></div>
+        <div v-if="selected.officerName" class="official-card"><div class="section-title">Official use</div><div class="detail-grid"><div><small>Officer name</small><strong>[[ selected.officerName ]]</strong></div><div><small>Designation</small><strong>[[ selected.officerDesignation ]]</strong></div><div><small>Signature reference</small><strong>[[ selected.officerSignatureReference ]]</strong></div><div><small>Signed date</small><strong>[[ formatDate(selected.officerSignedDate) ]]</strong></div></div></div>
+        <div v-if="selected.decisionReason" class="reason-box"><strong>Decision / correction reason</strong><p>[[ selected.decisionReason ]]</p></div>
+        <div class="workflow-panel"><div class="section-title">Available actions</div><div class="workflow-actions">
+          <button v-if="!isApprover && ['DRAFT','RETURNED_FOR_CORRECTION'].includes(selected.status)" class="btn primary" @click="workflow('submit')">Submit application</button>
+          <button v-if="isApprover && selected.status==='SUBMITTED'" class="btn primary" @click="workflow('start-review')">Start review</button>
+          <button v-if="isApprover && selected.status==='UNDER_REVIEW'" class="btn secondary" @click="openOfficialUse">Official use details</button>
+          <button v-if="isApprover && selected.status==='UNDER_REVIEW'" class="btn success" @click="workflow('approve')">Approve</button>
+          <button v-if="isApprover && selected.status==='UNDER_REVIEW'" class="btn danger" @click="openDecision('reject')">Reject</button>
+          <button v-if="isApprover && selected.status==='UNDER_REVIEW'" class="btn warning" @click="openDecision('return')">Return for correction</button>
+          <span v-if="!hasWorkflowActions" class="muted">No workflow actions available for your role and this status.</span>
+        </div></div>
+        <p class="error" v-if="formError">[[ formError ]]</p><div class="modal-actions"><button class="btn ghost" @click="closeModal">Close</button></div>
+      </div>
+      <form v-if="modal==='official'" class="modal-body" @submit.prevent="saveOfficialUse"><div class="form-grid two"><label>Information collector name<input v-model.trim="official.officerName" required maxlength="120"></label><label>Designation<input v-model.trim="official.designation" required maxlength="120"></label><label>Signature reference<input v-model.trim="official.signatureReference" required maxlength="150"></label><label>Signed date<input type="date" v-model="official.signedDate" required></label></div><p class="error" v-if="formError">[[ formError ]]</p><div class="modal-actions"><button type="button" class="btn ghost" @click="modal='detail'">Cancel</button><button class="btn primary" :disabled="busy">Save official details</button></div></form>
+      <form v-if="modal==='decision'" class="modal-body" @submit.prevent="workflow(decisionAction,decisionReason)"><label>[[ decisionAction==='reject' ? 'Rejection reason' : 'Correction reason' ]]<textarea v-model.trim="decisionReason" rows="4" maxlength="1000" required placeholder="Provide a clear reason for this decision"></textarea></label><p class="error" v-if="formError">[[ formError ]]</p><div class="modal-actions"><button type="button" class="btn ghost" @click="modal='detail'">Cancel</button><button class="btn" :class="decisionAction==='reject'?'danger':'warning'" :disabled="busy">Confirm [[ decisionAction==='reject'?'rejection':'return' ]]</button></div></form>
+    </section>
+  </div>
+  <div class="toast" v-if="toast" :class="toast.type">[[ toast.message ]]</div>
+</div>
+<script src="/js/app.js"></script>
+</body></html>
