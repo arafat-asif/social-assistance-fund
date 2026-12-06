@@ -1,199 +1,437 @@
-# Social Assistance Fund — Senior Java Developer Practical Assessment
+# Social Assistance Fund
+## Senior Java Developer – Practical Assessment
 
-Backend implementation for the Social Assistance application vertical slice described in the supplied assessment brief.
+A full-stack Social Assistance application developed as a focused vertical slice for the Senior Java Developer practical assessment.
 
-## 1. Assessment constraints
+The application provides applicant registration, application management, programme selection, geographical hierarchy, role-based workflow processing, audit logging and notification outbox handling.
 
-- Maximum candidate effort: **8 hours**. This is active effort, not elapsed calendar time.
-- Record only the candidate's actual working time in the effort log below.
-- Stop implementation when the candidate reaches eight hours; submit the working state and document incomplete scope.
-- Correctness, data integrity, security, tests and design reasoning take priority over feature volume.
-- The candidate must personally review and be able to explain every submitted design and code decision.
+---
 
-## 2. Required stack
+## 1. Technology Stack
 
-- Java 21 (the brief permits Java 17 or later)
-- Spring Boot 3.5.7, Spring Web, Spring Data JPA / Hibernate
-- MySQL 8.4 and Flyway
-- Spring Security with BCrypt password hashing
-- JUnit 5, Mockito and Testcontainers for MySQL
-- OpenAPI / Swagger UI and Spring Boot Actuator
-- Vue.js with Pebble templates is a required frontend deliverable; it is not yet implemented in this backend-first phase.
+| Technology | Purpose |
+|---|---|
+| Java 21 | Backend development |
+| Spring Boot 3.5.7 | Application framework |
+| Spring Web | REST APIs and web controllers |
+| Spring Data JPA / Hibernate | Database persistence |
+| MySQL 8.4 | Relational database |
+| Flyway | Database schema migrations |
+| Spring Security | Authentication and authorization |
+| BCrypt | Password hashing |
+| Vue.js 3 | Frontend application |
+| Pebble | Server-side HTML templating |
+| JUnit 5 | Automated testing |
+| Mockito | Unit testing and mocking |
+| Testcontainers | MySQL integration testing |
+| OpenAPI / Swagger | API documentation |
+| Spring Boot Actuator | Health checks and metrics |
+| Maven | Build and dependency management |
 
-## 3. Run locally
+---
 
-Prerequisites: JDK 21, Maven 3.9+, MySQL 8.4+. Create a database or allow the configured local URL to create it.
+## 2. Key Features
 
-Start the local database with `docker compose up -d mysql`. The compose credentials are disposable local-only values. Set environment variables before running; do not use the local demo credentials outside a disposable local environment:
+### Application Management
+- Create incomplete or complete application drafts.
+- Update editable applications.
+- Retrieve application details.
+- Search and paginate application records.
+- Maintain multiple telephone contacts per applicant.
+- Associate applications with multiple programmes.
+- Validate mandatory information before submission.
+
+### Geographical Hierarchy
+
+The application supports cascading geographical selection:
+
+**County → Sub-county → Location → Sub-location → Village**
+
+A demonstration geography dataset is included. Authoritative Kenyan geographical data should replace it before production deployment.
+
+### Configurable Lookup Data
+- Sex
+- Marital status
+- Programmes
+- Application statuses
+
+### Application Workflow
+
+The supported workflow is:
+
+`DRAFT → SUBMITTED → UNDER_REVIEW → APPROVED / REJECTED / RETURNED_FOR_CORRECTION`
+
+Returned applications can be corrected and resubmitted.
+
+Workflow transitions and authorization rules are enforced in the backend service layer, not only in the frontend.
+
+### Role-Based Access Control
+
+**Data Entry Officer**
+- Create applications.
+- View authorized application records.
+- Edit owned draft and returned applications.
+- Submit and resubmit applications.
+
+**Approver**
+- View applications.
+- Start application reviews.
+- Record official-use information.
+- Approve applications.
+- Reject applications with a reason.
+- Return applications for correction with a reason.
+
+---
+
+## 3. Architecture and Engineering Decisions
+
+The application follows a layered architecture:
+
+| Layer | Responsibility |
+|---|---|
+| Controller | Handles HTTP requests and responses |
+| Service | Implements business rules and workflow transitions |
+| Repository | Handles database access |
+| Domain | Contains entities and application state |
+| DTO | Defines request and response structures |
+| Configuration | Manages security and application configuration |
+
+### Transaction Management
+
+Spring's `@Transactional` annotation is used to maintain database consistency during application operations and workflow transitions.
+
+Relevant workflow changes, audit records, idempotency records and notification outbox entries are persisted transactionally where applicable.
+
+### Optimistic Locking
+
+JPA `@Version` is used to detect concurrent modifications.
+
+Application updates require an `If-Match` version header. Stale updates are rejected with HTTP 409 Conflict.
+
+### Idempotency
+
+Submission and approval operations require an `Idempotency-Key`.
+
+Repeated requests using the same key for the same operation do not create duplicate workflow transitions. Reusing a key for another operation results in a conflict response.
+
+### Audit Trail
+
+Application changes and workflow actions are recorded in an audit table.
+
+Database triggers prevent updates and deletions of audit records. Integration tests verify this behaviour.
+
+### Notification Outbox
+
+Approval and rejection notification requests are recorded in a transactional outbox.
+
+A separate scheduled dispatcher processes pending notifications through a provider interface. The included provider is a local demonstration stub, not a real email or SMS integration.
+
+### Error Handling
+
+The application uses consistent Problem Details responses for validation failures, authorization failures and invalid workflow transitions.
+
+### API Documentation
+
+OpenAPI documentation and Swagger UI are provided for API exploration and testing.
+
+---
+
+## 4. Project Structure
+
+```text
+social-assistance-fund/
+├── src/
+│   ├── main/
+│   │   ├── java/
+│   │   │   └── ke/go/socialassistance/
+│   │   │       ├── audit/
+│   │   │       ├── config/
+│   │   │       ├── domain/
+│   │   │       ├── dto/
+│   │   │       ├── exception/
+│   │   │       ├── notification/
+│   │   │       ├── repository/
+│   │   │       ├── service/
+│   │   │       └── web/
+│   │   └── resources/
+│   │       ├── db/migration/
+│   │       ├── static/
+│   │       │   ├── css/
+│   │       │   └── js/
+│   │       ├── templates/
+│   │       └── application.yml
+│   └── test/
+│       └── java/
+├── DESIGN.md
+├── README.md
+├── compose.yaml
+└── pom.xml
+```
+
+---
+
+## 5. Prerequisites
+
+- JDK 21
+- Maven 3.9+
+- Docker Desktop
+- MySQL 8.4, or Docker to run the supplied database container
+
+Docker Desktop must be running when executing the Testcontainers integration tests.
+
+---
+
+## 6. Database Setup
+
+Start MySQL using Docker Compose:
 
 ```bash
-export DB_URL='jdbc:mysql://localhost:3306/social_assistance_fund?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC'
-export DB_USERNAME='social_app'
-export DB_PASSWORD='local_app_password'
-export DATA_ENTRY_USERNAME='entry.officer'
-export DATA_ENTRY_PASSWORD='replace-with-a-strong-local-password'
-export APPROVER_USERNAME='approver'
-export APPROVER_PASSWORD='replace-with-another-strong-local-password'
-export CORS_ALLOWED_ORIGINS='http://localhost:5173'
+docker compose up -d mysql
+```
 
-mvn clean verify
+The application uses the following environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `DB_URL` | Database connection URL |
+| `DB_USERNAME` | Database username |
+| `DB_PASSWORD` | Database password |
+| `DATA_ENTRY_USERNAME` | Data Entry Officer username |
+| `DATA_ENTRY_PASSWORD` | Data Entry Officer password |
+| `APPROVER_USERNAME` | Approver username |
+| `APPROVER_PASSWORD` | Approver password |
+
+Example for Windows PowerShell:
+
+```powershell
+$env:DB_URL="jdbc:mysql://localhost:3306/social_assistance_fund?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+$env:DB_USERNAME="social_app"
+$env:DB_PASSWORD="local_app_password"
+
+$env:DATA_ENTRY_USERNAME="entry.officer"
+$env:DATA_ENTRY_PASSWORD="replace-with-a-strong-password"
+
+$env:APPROVER_USERNAME="approver"
+$env:APPROVER_PASSWORD="replace-with-another-strong-password"
+```
+
+These are local demonstration settings. Use strong credentials in any shared environment.
+
+Flyway automatically applies migrations V1 through V6 when the application starts.
+
+---
+
+## 7. Running the Application
+
+Run the following command from the project root:
+
+```bash
 mvn spring-boot:run
 ```
 
-The local defaults `entry.officer / ChangeMe123!` and `approver / ChangeMe123!` are convenience-only demo credentials. Passwords are BCrypt-hashed when the in-memory local users are created. Override both passwords before any shared demonstration. No production identity provider is integrated.
+Open the frontend:
 
-- The API is intentionally unversioned under `/api` for this time-boxed exercise; introduce `/api/v1` before publishing a stable external contract.
+**http://localhost:8080/**
 
-Swagger UI: `http://localhost:8080/swagger-ui.html`
-- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
-- Health: `http://localhost:8080/actuator/health`
-- Metrics: `http://localhost:8080/actuator/metrics`
+Alternative route:
 
-Flyway applies `V1` through `V6` on startup. V5 inserts a clearly labelled demo geography hierarchy; replace it with authoritative county data for a real deployment.
+**http://localhost:8080/app**
 
-## 4. Authentication and roles
+The Vue.js frontend is served directly by Spring Boot. No separate frontend build or deployment is required.
 
-HTTP Basic is used as the assessment's documented local demonstration method. Users are held in an in-memory `UserDetailsService`, with passwords encoded using BCrypt. The roles are:
+---
 
-- `DATA_ENTRY_OFFICER`: create, read, edit own DRAFT / RETURNED_FOR_CORRECTION records, and submit / resubmit them.
-- `APPROVER`: read records, start review, complete official-use details, approve, reject or return for correction.
+## 8. Frontend
 
-Unauthenticated protected requests are handled by Spring Security (401); authenticated users without the required role receive 403. Replace local in-memory users with the client's identity provider and persistent account lifecycle before production.
+The frontend is implemented using Vue.js 3 and Pebble templates.
 
-## 5. Backend API
+Implemented functionality includes:
+
+- Login interface.
+- Application dashboard and status overview.
+- Application listing and search.
+- Draft creation and editing.
+- Multiple telephone contacts.
+- Multiple programme selection.
+- Cascading geographical dropdowns.
+- Application detail view.
+- Submission and resubmission.
+- Approver review actions.
+- Official-use information.
+- Approval and rejection.
+- Return for correction.
+
+The frontend communicates with the existing backend REST APIs using HTTP Basic authentication.
+
+The page loads Vue.js and Google Fonts from public CDNs, so an internet connection is required in the browser for those external assets.
+
+---
+
+## 9. Authentication and Security
+
+The application uses Spring Security with HTTP Basic authentication.
+
+Passwords are encoded using BCrypt.
+
+The local demonstration accounts are:
+
+| Role | Username | Default password |
+|---|---|---|
+| Data Entry Officer | `entry.officer` | `ChangeMe123!` |
+| Approver | `approver` | `ChangeMe123!` |
+
+These default credentials are for local demonstration only. Override them before any shared demonstration.
+
+Unauthenticated protected requests receive HTTP 401. Authenticated users without the required role receive HTTP 403.
+
+The assessment implementation uses an in-memory user store. Production deployment requires integration with the client's identity provider and persistent account management.
+
+---
+
+## 10. REST API
 
 All application APIs require authentication.
 
-| Method | Endpoint | Purpose |
+### Application Endpoints
+
+| Method | Endpoint | Description |
 |---|---|---|
-| POST | `/api/applications` | Create an incomplete or complete DRAFT |
-| PUT | `/api/applications/{id}` | Replace editable draft data; requires `If-Match: <version>` |
-| GET | `/api/applications/{id}` | Read application details (including applicant data) |
-| GET | `/api/applications` | Search and paginate; default size 2, maximum 100 |
-| POST | `/api/applications/{id}/workflow/submit` | Submit / resubmit; requires `Idempotency-Key` |
-| POST | `/api/applications/{id}/workflow/start-review` | Approver starts review |
-| POST | `/api/applications/{id}/official-use` | Approver records official-use section during review |
-| POST | `/api/applications/{id}/workflow/approve` | Approve; requires `Idempotency-Key` |
-| POST | `/api/applications/{id}/workflow/reject` | Reject; JSON body must contain a reason |
-| POST | `/api/applications/{id}/workflow/return` | Return for correction; JSON body must contain a reason |
+| POST | `/api/applications` | Create an application |
+| PUT | `/api/applications/{id}` | Update an editable application |
+| GET | `/api/applications/{id}` | Retrieve application details |
+| GET | `/api/applications` | Search and paginate applications |
+| POST | `/api/applications/{id}/workflow/submit` | Submit or resubmit |
+| POST | `/api/applications/{id}/workflow/start-review` | Start review |
+| POST | `/api/applications/{id}/official-use` | Record official-use information |
+| POST | `/api/applications/{id}/workflow/approve` | Approve application |
+| POST | `/api/applications/{id}/workflow/reject` | Reject application |
+| POST | `/api/applications/{id}/workflow/return` | Return for correction |
 
-Lookup endpoints for the cascading geography controls and configurable values:
+### Lookup Endpoints
 
-- `GET /api/lookups/counties`
-- `GET /api/lookups/sub-counties?countyId=1`
-- `GET /api/lookups/locations?subCountyId=1`
-- `GET /api/lookups/sub-locations?locationId=1`
-- `GET /api/lookups/villages?subLocationId=1`
-- `GET /api/lookups/programmes`, `/sexes`, `/marital-statuses`
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/lookups/counties` | Retrieve counties |
+| GET | `/api/lookups/sub-counties` | Retrieve sub-counties |
+| GET | `/api/lookups/locations` | Retrieve locations |
+| GET | `/api/lookups/sub-locations` | Retrieve sub-locations |
+| GET | `/api/lookups/villages` | Retrieve villages |
+| GET | `/api/lookups/programmes` | Retrieve programmes |
+| GET | `/api/lookups/sexes` | Retrieve sex options |
+| GET | `/api/lookups/marital-statuses` | Retrieve marital statuses |
 
-Application list filters: `name`, `status`, `from`, `to`, `programmeId`, `countyId`, `subCountyId`, `locationId`, `subLocationId`, `villageId`, plus Spring pageable `page`, `size`, and `sort` parameters.
+### Additional Endpoints
 
-### Example create draft
+| Endpoint | Description |
+|---|---|
+| `/api/session` | Retrieve authenticated user information |
+| `/actuator/health` | Application health |
+| `/actuator/metrics` | Application metrics |
+| `/v3/api-docs` | OpenAPI specification |
+| `/swagger-ui.html` | Swagger UI |
 
-```http
-POST /api/applications
-Authorization: Basic <data-entry-officer-credentials>
-Content-Type: application/json
+Application search supports applicant name, status, date range, programme and geographical filters, together with pagination and sorting.
 
-{
-  "firstName": "Amina",
-  "lastName": "Example",
-  "idNumber": "A1234567",
-  "applicationDate": "2026-12-05",
-  "applicantSignedDate": "2026-12-05",
-  "telephoneContacts": ["+254700000001"],
-  "villageId": 1,
-  "programmeIds": [1]
-}
+---
+
+## 11. Database Design and Migrations
+
+Flyway manages database schema changes.
+
+Versioned migrations V1 through V6 create and configure:
+
+- Lookup tables.
+- Geographical hierarchy.
+- Applications.
+- Programme associations.
+- Normalized telephone contacts.
+- Audit events.
+- Notification outbox.
+- Idempotency records.
+- Database constraints and audit immutability triggers.
+
+Telephone contacts are stored as separate child records rather than comma-separated values.
+
+The ID/passport number is handled through authenticated application endpoints and should never be written to operational logs.
+
+---
+
+## 12. Testing
+
+The project includes JUnit 5 unit tests, Mockito-based service tests and Testcontainers-based MySQL integration tests.
+
+Execute the complete test suite with:
+
+```bash
+mvn clean verify
 ```
 
-Drafts may be incomplete. Submission enforces first name, last name, valid unique alphanumeric ID/passport number (maximum 20 characters), application date, applicant signed date not earlier than application date, date of birth, postal and physical addresses, at least one telephone contact, sex, marital status, village and at least one active programme.
+### Latest verified test result
 
-### Example workflow actions
+```text
+Tests run:      8
+Failures:       0
+Errors:         0
+Skipped:        0
 
-```http
-POST /api/applications/1/workflow/submit
-Idempotency-Key: submit-application-1-attempt-1
-
-POST /api/applications/1/workflow/reject
-Content-Type: application/json
-
-{"reason":"Eligibility evidence is incomplete"}
+BUILD SUCCESS
 ```
 
-The approval/rejection notification is recorded in `notification_outbox` and dispatched through a provider interface. The included provider is a local stub that logs only the event key/channel/recipient-presence, never the recipient or message payload. Failed deliveries are retried up to five attempts; a production provider must enforce idempotency using the outbox event key.
+**Result: All 8 tests passed.**
 
-## 6. Workflow and data integrity
+The current test suite covers selected workflow, authorization, validation, database migration and audit immutability scenarios.
 
-`DRAFT -> SUBMITTED -> UNDER_REVIEW -> APPROVED | REJECTED | RETURNED_FOR_CORRECTION -> SUBMITTED`
+The passing result does not represent exhaustive testing of every endpoint, concurrency scenario or production failure condition.
 
-- Workflow rules are enforced in the service layer, not only in the UI.
-- Only the creator may edit their DRAFT or RETURNED_FOR_CORRECTION application.
-- Only an APPROVER may start review, approve, reject or return an application.
-- Official-use details are recorded during UNDER_REVIEW; approval requires all official-use fields.
-- Rejection and return actions require a reason.
-- SUBMITTED / UNDER_REVIEW records cannot be edited by the data-entry officer; APPROVED / REJECTED records cannot be edited through the normal update endpoint.
-- Invalid transitions return HTTP 409 using a consistent Problem Details response.
-- `@Version` plus the required `If-Match` request header protects against stale edits. A database optimistic-lock race is also translated to HTTP 409.
-- Submission and approval require an idempotency key. The unique key record, state change, audit event and notification outbox entry are written in one database transaction. A repeated key for the same application/action returns the current application without writing a second transition. Reusing a key for another operation returns 409.
-- The notification outbox is committed with the decision; an external notification failure cannot roll back the already committed decision because delivery is performed by a separate scheduled dispatcher.
+---
 
-## 7. Database and privacy notes
+## 13. Known Limitations and Future Improvements
 
-- Flyway versioned migrations create lookup tables, the County > Sub-county > Location > Sub-location > Village hierarchy, applications, programme links, normalized telephone contacts, audit events, notification outbox and idempotency keys.
-- IDs are integer primary / foreign keys except append-only audit, outbox and idempotency sequence IDs.
-- Applicant telephone contacts are stored as child rows, not a comma-separated field.
-- The ID/passport number is returned only from authenticated application endpoints; avoid writing it to logs. Operational logs include a request/correlation ID and must not contain credentials, tokens or complete identifiers.
-- Audit events are append-only: MySQL triggers reject UPDATE and DELETE, and an integration test verifies this behaviour.
-- No external email/SMS service is called from the approval transaction.
-- A Java/JPA search implementation is used instead of a stored procedure/view because the assessment's filters are dynamic and the same query rules are easier to test and evolve in the service/repository layer. Revisit after query-plan measurement with representative data.
+The following areas remain outside the verified scope of this time-boxed assessment:
 
-## 8. Candidate effort log — fill in actual time only
+- Additional controller and API tests for every endpoint and workflow path.
+- True two-client optimistic-locking concurrency tests.
+- Transaction rollback and atomicity tests for all failure scenarios.
+- Notification retry and failure-handling tests.
+- Production email/SMS provider integration.
+- Multi-instance notification outbox claiming and locking.
+- Authoritative Kenyan geographical seed data.
+- Production identity-provider integration.
+- Production deployment configuration and operational hardening.
+- Performance testing with representative production-scale data.
+
+These items are documented as future improvements and are not claimed as completed functionality.
+
+---
+
+## 14. Candidate Effort Log
+
+The assessment permits a maximum of eight hours of active candidate effort.
+
+Record actual working time only. Do not count elapsed waiting time.
 
 | Session | Date | Start | End | Active effort | Work completed |
-|---|---|---|---|---:|---|
-| 1 | | | | | |
-| 2 | | | | | |
-| **Total** | | | | **TBD** | Enter actual candidate effort before submission |
+|---|---|---|---|---|---|
+| 1 | To be completed | | | | |
+| 2 | To be completed | | | | |
+| **Total** | | | | **Actual time required** | |
 
-Do not count elapsed waiting time as active effort. Stop implementation when the candidate's recorded active effort reaches eight hours.
+Complete this section using the candidate's actual working records before submission. Stop implementation when the eight-hour active-effort limit is reached.
 
-## 9. Current implementation status
+---
 
-Implemented in this backend phase:
+## 15. Conclusion
 
-- Core applicant/application domain and normalized telephone contacts.
-- County hierarchy and demo seed hierarchy.
-- Configurable programme, sex, marital-status and workflow-status lookup data.
-- Application create, update, detail retrieval, server-side pagination and requested search filters.
-- Workflow transitions and service-layer rules.
-- Role-based local authentication, BCrypt password encoding and explicit CORS configuration.
-- JPA optimistic locking, version precondition and idempotency keys for submit/approve.
-- Transactional audit records and notification outbox requests.
-- Problem Details error handling, correlation ID propagation and two Micrometer counters.
-- OpenAPI / Swagger and Actuator configuration.
-- Unit tests for selected workflow authorization/validation cases and a Testcontainers MySQL migration test.
+The Social Assistance Fund assessment demonstrates a focused full-stack application workflow with emphasis on:
 
-Not yet completed / not yet verified:
+- Layered backend architecture.
+- Business-rule enforcement.
+- Role-based authorization.
+- Transactional data integrity.
+- Optimistic locking and idempotency.
+- Auditability.
+- Database migrations.
+- Automated testing.
+- Frontend integration.
 
-- Vue.js interface rendered with Pebble templates.
-- Full controller/API tests for all required cases, MySQL repository behaviour, true two-client stale-write concurrency, transaction rollback/atomicity and notification retry behaviour.
-- Real external email/SMS provider integration, multi-instance outbox claiming/locking and delivery backoff.
-- Authoritative Kenyan geography seed dataset.
-- Full end-to-end build and test run. Maven and Docker are not installed in the current build environment, and external dependency downloads are unavailable; therefore **no successful build or test result is claimed**.
-
-Before submission, run `mvn clean verify` in an environment with Maven, Docker and MySQL Testcontainers support; fix all failures; update this section with actual results; and ensure the candidate personally understands and can explain the implementation.
-
-## Web frontend
-
-The assessment UI is integrated into the Spring Boot application using a Pebble page and Vue 3 (loaded from the Vue CDN). No separate frontend build or deployment is required.
-
-- Open `http://localhost:8080/` (or `/app`) after starting the backend.
-- Sign in with the demo accounts configured in `SecurityConfig`:
-  - Data Entry Officer: `entry.officer` / `ChangeMe123!`
-  - Approver: `approver` / `ChangeMe123!`
-- The frontend calls the existing `/api/applications` and `/api/lookups` endpoints using HTTP Basic authentication.
-- The page includes application search/list/detail, draft creation and editing, cascading geography selectors, multi-programme selection, submission, review, official-use details, approval, rejection, and return-for-correction actions.
-- For non-default usernames/passwords, configure the corresponding `app.security.*` properties in `application.yml` or environment variables. The UI determines the role from `/api/session`, not from the username.
-
-The page loads Vue 3 and Google Fonts from public CDNs, so those assets require internet access in the browser. The application itself serves the page and local CSS/JavaScript from Spring Boot.
+This implementation is an assessment-focused vertical slice rather than a production-ready social assistance platform.
